@@ -1,0 +1,13 @@
+# Dev-time tool pins. The runtime is Nextflow + Groovy, which the user
+# already has if they have Nextflow installed. These are needed to run
+# the unit tests in `bin/test.sh` without Nextflow, and to give the
+# nf-test tasks a `groovy` on PATH.
+#
+# mise reads this file by walking up from the working directory, so the
+# nf-test task work dirs (under .nf-test/) resolve it too.
+#
+#   mise use --yes java@21 groovy@latest
+#
+[tools]
+java   = "21"        # Nextflow 26 supports Java 17-26
+groovy = "4.0.33"    # the version the library is written against

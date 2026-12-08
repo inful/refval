@@ -154,7 +154,11 @@ class RefValidator {
      */
     static Map validate(String id, String refPath) {
         def ref = new File(refPath)
-        def sums = new File(ref.parentFile, 'md5sum.txt')
+        // A staged path inside a task's work directory has no parent
+        // directory, so the sibling md5sum.txt is looked up in the current
+        // directory. new File(null, name) is an ambiguous overload.
+        def parent = ref.parentFile
+        def sums = parent ? new File(parent, 'md5sum.txt') : new File('md5sum.txt')
         def parsed = parseSumsFile(sums)
         def want = parsed.entries[ref.name]
 

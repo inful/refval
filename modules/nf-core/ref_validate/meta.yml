@@ -1,0 +1,71 @@
+name: "ref_validate"
+description: |
+  Validate one reference file: that it exists, that its format is what it
+  claims to be, and that its MD5 matches the entry for it in the md5sum.txt
+  that sits beside it.
+
+  The expectation travels with the reference - one md5sum.txt per reference
+  directory, listing every file in it - so there is no separate manifest to
+  drift out of date with the files it describes.
+
+  The verdict is in the row this module emits, never in the exit status:
+  the process always exits 0. A failed process produces no output at all,
+  so a chain that collects these rows would lose the failure and there
+  would be no report. The gate downstream decides what to do with the
+  verdict.
+keywords:
+  - reference
+  - validation
+  - checksum
+  - md5
+  - quality control
+input:
+  - - id:
+        type: string
+        description: |
+          The caller's name for this reference - the id that appears in the
+          report.
+    - reference:
+        type: file
+        description: |
+          The reference file to validate. Read in place, not copied: a
+          multi-GB genome FASTA should not be staged into the work
+          directory just to be hashed.
+    - sums:
+        type: file
+        description: |
+          The md5sum.txt beside the reference, listing every file in that
+          directory. GNU format: 32 hex characters, whitespace, an optional
+          '*' (the binary marker), then the filename. The lookup is by
+          basename, so the reference's own entry is found whether the file
+          lists one entry or twenty.
+  - library:
+      type: file
+      description: |
+        The validation library (RefValidator.groovy), staged next to the
+        module. It is passed in rather than copied from ${moduleDir}
+        because moduleDir is a host path that is not mounted inside a
+        container.
+output:
+  - - id:
+        type: string
+        description: |
+          The caller's name for this reference - the id that appears in the
+          report.
+    - row:
+        type: file
+        description: |
+          One report row: id, file, status (PASS, WARN or FAIL),
+          expected_md5, actual_md5 and a detail string. Tab separated, one
+          line.
+        pattern: "*.row.tsv"
+  - versions:
+      type: file
+      description: |
+        File containing the tool versions.
+        Structure: [ path(versions.yml) ]
+      pattern: "versions.yml"
+authors:
+  - "@inful"
+maintainers:
+  - "@inful"
