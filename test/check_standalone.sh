@@ -17,9 +17,13 @@ bad() { printf "  [FAIL] %s\n" "$1"; fail=1; }
 
 cd "$ROOT"
 
+. "$HERE/lib.sh"
+
 if ! command -v nextflow >/dev/null 2>&1; then
     echo "nextflow not found in PATH" >&2; exit 127
 fi
+
+require_md5_tool || exit 127
 
 # --- fixtures: three reference directories, each with its md5sum.txt ------
 # mk_ref writes the file and its md5sum.txt, recording the hash of the
@@ -28,7 +32,7 @@ mk_ref() {
     local dir="$WORK/$1" name="$2" content="$3"
     mkdir -p "$dir"
     printf '%s' "$content" > "$dir/$name"
-    ( cd "$dir" && md5sum -b ./"$name" > md5sum.txt )
+    write_sums "$dir" "$name" || { echo "could not write the md5sum.txt fixture" >&2; exit 1; }
 }
 
 # mk_bad_ref writes a file and an md5sum.txt that records the hash of
@@ -37,12 +41,11 @@ mk_ref() {
 # into md5sum would record it as '-', which is not the filename the
 # lookup uses.
 mk_bad_ref() {
-    local dir="$WORK/$1" name="$2"
+    local dir="$WORK/$1" name="$2" hash
     mkdir -p "$dir"
     printf 'chr1\t100\t200\nCHANGED\n' > "$dir/$name"
-    local hash
-    hash=$( cd "$dir" && printf 'chr1\t100\t200\n' | md5sum -b | cut -d' ' -f1 )
-    ( cd "$dir" && printf '%s *./%s\n' "$hash" "$name" > md5sum.txt )
+    hash=$(md5_of <(printf 'chr1\t100\t200\n')) || { echo "could not compute the fixture hash" >&2; exit 1; }
+    printf '%s *./%s\n' "$hash" "$name" > "$dir/md5sum.txt"
 }
 
 mk_ref good    bedfile.bed  $'chr1\t100\t200\n'

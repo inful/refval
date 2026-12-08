@@ -20,9 +20,13 @@ bad() { printf "  [FAIL] %s\n" "$1"; fail=1; }
 
 cd "$ROOT"
 
+. "$HERE/lib.sh"
+
 if ! command -v nextflow >/dev/null 2>&1; then
     echo "nextflow not found in PATH" >&2; exit 127
 fi
+
+require_md5_tool || exit 127
 
 # --- the consumer's repository --------------------------------------------
 mkdir -p "$WORK/refs" "$WORK/subworkflows" "$WORK/modules"
@@ -46,9 +50,9 @@ echo "The consumer's repository"
 [ -d "$WORK/lib" ] && bad "the consumer has a lib/ to copy" \
     || ok "there is no lib/ for the consumer to copy"
 
-# A reference and its md5sum.txt
+# A reference and its md5sum.txt.
 printf 'chr1\t100\t200\n' > "$WORK/refs/bedfile.bed"
-( cd "$WORK/refs" && md5sum -b ./bedfile.bed > md5sum.txt )
+write_sums "$WORK/refs" bedfile.bed || { echo "could not write the md5sum.txt fixture" >&2; exit 1; }
 
 cat > "$WORK/main.nf" <<'EOF'
 // A consuming pipeline that includes the refval sub-workflow.
