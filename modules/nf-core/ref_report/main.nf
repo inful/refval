@@ -19,7 +19,15 @@ process REPORT {
     // A consuming pipeline may not define params.outdir at all, and a
     // publishDir of null is an error ("Target path for directive
     // publishDir cannot be null"), so it is only set when there is one.
-    publishDir { params.outdir ? "${params.outdir}/pipeline_info" : null }, mode: 'copy', enabled: params.outdir as boolean
+    //
+    // params.outdir is read through params.containsKey(): on Nextflow
+    // 22.10 a missing parameter is a null that cannot be coerced, and
+    // the warning it logs on every task is noise. The report is still
+    // emitted on the channel either way - it is only published when
+    // there is a directory to publish it to.
+    publishDir { params.containsKey('outdir') && params.outdir ? "${params.outdir}/pipeline_info" : null },
+        mode: 'copy',
+        enabled: params.containsKey('outdir') && params.outdir as boolean
 
     input:
     path rows
