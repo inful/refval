@@ -1,0 +1,22 @@
+# nf-core/tools configuration for refval.
+#
+# Tells `nf-core subworkflows lint` and friends that this repo is a
+# component (it has modules/ and subworkflows/ but no pipeline-level
+# schema), so the tool does not try to lint it as a pipeline.
+#
+# Schema: https://nf-co.re/docs/nf-core-tools/api_reference
+nf_core_version: "4.1.0"
+
+repository_type: pipeline
+
+lint:
+  # Lint the modules and the sub-workflow.
+  modules: true
+  subworkflows: true
+  # The pipeline-level checks do not apply: refval is a component that is
+  # included in other pipelines, not a pipeline with its own inputs.
+  pipeline: false
+  schema_params: false
+  config: false
+  files: false
+  readme: false

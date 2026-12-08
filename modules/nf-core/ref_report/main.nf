@@ -9,6 +9,14 @@
 // task scheduling.
 
 process REPORT {
+    // The report is published under the output directory, so a run's
+    // output is all in one place. The component takes no output-directory
+    // input: publishDir goes to the including pipeline's params.outdir,
+    // which for the standalone entry point is the directory the user
+    // asked for, and for a consuming pipeline is the consumer's own
+    // results directory - which is what a consumer wants.
+    publishDir { params.outdir ? "${params.outdir}/pipeline_info" : null }, mode: 'copy'
+
     input:
     path rows
 

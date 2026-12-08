@@ -27,6 +27,13 @@ process REFVAL {
     """
     mkdir -p lib
     cp ${library} lib/
+    # The md5sum.txt may be absent (the caller passes an empty list then),
+    # so it is copied only when there is one. It is already in the work
+    # directory when the reference's own directory was staged, so the copy
+    # is skipped rather than failing on 'identical files'.
+    if [ -n "${sums}" ] && [ "${sums}" != "md5sum.txt" ]; then
+        cp ${sums} md5sum.txt
+    fi
     groovy -cp lib lib/RefValidator.groovy ${id} ${reference} ${id}.row.tsv
 
     cat <<-END_VERSIONS > versions.yml
