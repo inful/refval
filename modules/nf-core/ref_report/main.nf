@@ -15,7 +15,11 @@ process REPORT {
     // which for the standalone entry point is the directory the user
     // asked for, and for a consuming pipeline is the consumer's own
     // results directory - which is what a consumer wants.
-    publishDir { params.outdir ? "${params.outdir}/pipeline_info" : null }, mode: 'copy'
+    //
+    // A consuming pipeline may not define params.outdir at all, and a
+    // publishDir of null is an error ("Target path for directive
+    // publishDir cannot be null"), so it is only set when there is one.
+    publishDir { params.outdir ? "${params.outdir}/pipeline_info" : null }, mode: 'copy', enabled: params.outdir as boolean
 
     input:
     path rows
