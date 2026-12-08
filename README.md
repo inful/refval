@@ -147,10 +147,17 @@ bin/test.sh            # everything
 bin/test.sh --unit     # the library tests (fast, no Nextflow needed)
 bin/test.sh --nf-test  # the module and sub-workflow suites
 bin/test.sh --smoke    # the standalone entry point, end to end
+bin/test.sh --consumer # the component used from a consuming pipeline
 ```
 
 The unit tests need a standalone `groovy`; the rest need `nextflow` and
 `nf-test`. `mise.toml` pins both.
+
+The `--consumer` mode is the one that matters most for the "usable
+standalone **and** includable" goal: it vendors the component the way
+`nf-core subworkflows install` does — `subworkflows/` and `modules/` only,
+with no `lib/` to copy — and runs it from a pipeline that includes it. A
+consumer that has to copy a library by hand is a consumer that forgets to.
 
 ## Layout
 
@@ -176,3 +183,7 @@ pipeline's root, so a repo-root `lib/` does not travel when a pipeline
 installs this component — the library has to be copied by hand, and
 copying it is exactly the step people forget. A module-local library
 travels with the module.
+
+A consumer that includes this component needs `groovy` on the PATH of
+whatever runs the validation task — the same requirement as any pipeline
+that uses Groovy. `bin/test.sh --consumer` shows the whole setup.

@@ -7,12 +7,16 @@
 #   2. nf-test — the nf-test suites: the three modules and the
 #                 sub-workflow. Needs `nf-test` and `nextflow`.
 #   3. smoke   — the standalone entry point, end to end. Needs `nextflow`.
+#   4. consumer — the component used from a consuming pipeline, vendored
+#                 the way `nf-core subworkflows install` does it. Needs
+#                 `nextflow`.
 #   auto      — runs every mode whose tools are available. The default.
 #
 #   bin/test.sh              # auto
 #   bin/test.sh --unit       # just the library tests
 #   bin/test.sh --nf-test    # just the nf-test suites
 #   bin/test.sh --smoke      # just the standalone check
+#   bin/test.sh --consumer   # just the consuming-pipeline check
 #
 # Why both unit AND nf-test?
 #   unit    = fast, in-process — every parser and validation edge case.
@@ -31,6 +35,7 @@ for arg in "$@"; do
         --unit)    mode="unit"    ;;
         --nf-test) mode="nf-test" ;;
         --smoke)   mode="smoke"   ;;
+        --consumer) mode="consumer" ;;
         -h|--help)
             sed -n '2,25p' "$0"
             exit 0
@@ -92,20 +97,30 @@ run_smoke() {
     bash test/check_standalone.sh
 }
 
+run_consumer() {
+    if ! command -v nextflow >/dev/null 2>&1; then
+        echo "error: 'nextflow' not found in PATH." >&2
+        return 127
+    fi
+    bash test/check_consumer.sh
+}
+
 total=0
 case "$mode" in
-    unit)    run_unit;    total=$? ;;
-    nf-test) run_nf_test; total=$? ;;
-    smoke)   run_smoke;   total=$? ;;
+    unit)     run_unit;     total=$? ;;
+    nf-test)  run_nf_test;  total=$? ;;
+    smoke)    run_smoke;    total=$? ;;
+    consumer) run_consumer; total=$? ;;
     auto)
         # Every mode whose tools are present. A missing tool is a skip,
         # not a failure; a failing test is a failure.
-        for m in unit nf-test smoke; do
+        for m in unit nf-test smoke consumer; do
             echo "==> $m"
             case "$m" in
-                unit)    run_unit    ;;
-                nf-test) run_nf_test ;;
-                smoke)   run_smoke   ;;
+                unit)     run_unit     ;;
+                nf-test)  run_nf_test  ;;
+                smoke)    run_smoke    ;;
+                consumer) run_consumer ;;
             esac
             rc=$?
             [ $rc -eq 127 ] && continue
