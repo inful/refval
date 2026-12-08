@@ -1,0 +1,26 @@
+# Nextflow's local state and run logs
+.nextflow/
+.nextflow.log*
+work/
+results/
+
+# nf-test scratch: the plain output dir plus the per-test variants
+# (_requested, _consumer_outdir), and the local binaries
+.nf-test/
+.nf-test.log
+nf-test
+.nextflow.history
+
+# Nextflow binaries installed by get.nextflow.io
+nextflow
+nextflow-*
+
+# The component's own run output (the published report)
+out/
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
