@@ -256,6 +256,15 @@ runner.test("validate warns a reference whose md5sum.txt does not exist at all")
     assert r.detail.contains('no entry')
 }
 
+runner.test("validate handles a reference path with no directory part") {
+    // A staged path inside a task's work directory has no parent, so the
+    // sibling md5sum.txt is looked up in the current directory. Resolving
+    // the parent must not blow up on a null.
+    def r = RefValidator.validate('bare', 'no-such-file-here.bed')
+    assert r.status == 'FAIL'
+    assert r.detail.contains('does not exist')
+}
+
 // --- row -------------------------------------------------------------------
 
 runner.test("row writes the six columns tab separated") {
