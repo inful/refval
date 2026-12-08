@@ -1,0 +1,3 @@
+reference	file	status	expected_md5	actual_md5	detail
+alpha	/refs/alpha.bed	PASS	bbb	bbb	
+bad	/refs/bad.bed	FAIL	ccc	ddd	md5 mismatch: expected ccc, got ddd

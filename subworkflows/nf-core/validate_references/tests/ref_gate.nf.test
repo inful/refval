@@ -1,0 +1,91 @@
+// nf-test for the GATE module.
+//
+// Run with:
+//
+//   nf-test test subworkflows/nf-core/validate_references/tests/ref_gate.nf.test
+//
+// nf-test 0.9.x runs one suite per file, so each module has its own.
+
+// The gate decides whether the run aborts. A FAIL always aborts; a WARN
+// aborts only when the caller asks for it.
+nextflow_process {
+
+    name "Test GATE"
+    script "../../../../modules/nf-core/ref_gate/main.nf"
+    process "GATE"
+
+    tag "modules"
+    tag "modules/nfcore"
+    tag "modules/ref_gate"
+
+    test("a report of PASS rows passes the gate") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = file('\${projectDir}/../../../../tests/data/rows/pass_only.tsv')
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            assert process.out.ok != null
+        }
+    }
+
+    test("a report with a FAIL row fails the gate") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = file('\${projectDir}/../../../../tests/data/rows/with_fail.tsv')
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assert process.failed
+            assert process.errorReport.contains('Reference validation failed')
+        }
+    }
+
+    test("a WARN row does not fail the gate by default") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = file('\${projectDir}/../../../../tests/data/rows/with_warn.tsv')
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assert process.success
+        }
+    }
+
+    test("a WARN row fails the gate when abort_on_warn is set") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = file('\${projectDir}/../../../../tests/data/rows/with_warn.tsv')
+                input[1] = true
+                """
+            }
+        }
+
+        then {
+            assert process.failed
+            assert process.errorReport.contains('Reference validation failed')
+        }
+    }
+}

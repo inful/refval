@@ -1,0 +1,2 @@
+reference	file	status	expected_md5	actual_md5	detail
+mid	/refs/mid.bed	WARN	-	ccc	no entry for mid.bed in /refs/md5sum.txt

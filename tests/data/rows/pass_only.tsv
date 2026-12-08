@@ -1,0 +1,3 @@
+reference	file	status	expected_md5	actual_md5	detail
+alpha	/refs/alpha.bed	PASS	bbb	bbb	
+zeta	/refs/zeta.bed	PASS	aaa	aaa	

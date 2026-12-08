@@ -1,0 +1,41 @@
+name: "ref_gate"
+description: |
+  Decide whether the run may continue.
+
+  This is the only process that fails. It is separate from the report
+  writer on purpose: a failed process publishes nothing, so one process
+  that wrote the report and then failed would lose the report exactly
+  when it is needed.
+
+  A FAIL always aborts. A WARN - a reference with no entry in its
+  md5sum.txt - aborts only when abort_on_warn is set, because a directory
+  may legitimately hold files nobody recorded. The verdict in the row is
+  the same either way; only the gate's decision to abort changes.
+keywords:
+  - reference
+  - validation
+  - gate
+  - quality control
+input:
+  - report:
+      type: file
+      description: |
+        The report the validation produced, as written by the report
+        module.
+  - abort_on_warn:
+      type: boolean
+      description: |
+        When true, a WARN row aborts the run as well as a FAIL. False by
+        default.
+output:
+  - ok:
+      type: file
+      description: |
+        A stamp file, written when the gate passes. Downstream work
+        should take it as an input: a gate only blocks what depends on
+        it.
+      pattern: "gate.ok"
+authors:
+  - "@inful"
+maintainers:
+  - "@inful"
