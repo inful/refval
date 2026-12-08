@@ -183,20 +183,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nextflow:
-          - '22.10.8'   # the DSL2 minimum the manifest claims
-          - '25.10.4'   # latest 25.x patch line
-          - '26.04.4'   # primary development target
+        # Nextflow 22.10 supports Java 8-18 only; the newer lines support
+        # Java 21. Each entry carries the Java it needs, so the oldest
+        # supported Nextflow is actually tested rather than assumed.
+        include:
+          - nextflow: '22.10.8'   # the DSL2 minimum the manifest claims
+            java: '17'
+          - nextflow: '25.10.4'   # latest 25.x patch line
+            java: '21'
+          - nextflow: '26.04.4'   # primary development target
+            java: '21'
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Set up JDK 21
+      - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: ${{ matrix.java }}
 
       # nf-test is needed for `bin/test.sh --nf-test`. Install it directly
       # from upstream (SDKMAN's installer has set -u incompatibilities with
