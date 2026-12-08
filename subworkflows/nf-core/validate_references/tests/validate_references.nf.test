@@ -1,0 +1,110 @@
+// nf-test for the VALIDATE_REFERENCES sub-workflow.
+//
+// Run with:
+//
+//   nf-test test subworkflows/nf-core/validate_references/tests/validate_references.nf.test
+//
+// nf-test 0.9.x runs one suite per file, so each module and the
+// sub-workflow have their own.
+
+nextflow_workflow {
+
+    name "Test Subworkflow VALIDATE_REFERENCES"
+    script "../main.nf"
+    workflow "VALIDATE_REFERENCES"
+
+    tag "subworkflows"
+    tag "subworkflows_nfcore"
+    tag "subworkflows/validate_references"
+
+    test("every reference passes and the report, the gate and the versions are emitted") {
+
+        when {
+            params { }
+            workflow {
+                """
+                input[0] = Channel.of([
+                    'bedA',
+                    file('\${projectDir}/../../../../tests/data/refs/good/bedfile.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/good/md5sum.txt')
+                ])
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.out.report != null
+            assert workflow.out.gate != null
+            assert workflow.out.versions != null
+        }
+    }
+
+    test("a reference whose md5 does not match fails the workflow") {
+
+        when {
+            params { }
+            workflow {
+                """
+                input[0] = Channel.of([
+                    'bedA',
+                    file('\${projectDir}/../../../../tests/data/refs/mismatch/bedfile.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/mismatch/md5sum.txt')
+                ])
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.errorReport.contains('Reference validation failed')
+            assert workflow.errorReport.contains('bedA')
+        }
+    }
+
+    test("a reference with no entry warns but does not fail the workflow") {
+
+        when {
+            params { }
+            workflow {
+                """
+                input[0] = Channel.of([
+                    'only',
+                    file('\${projectDir}/../../../../tests/data/refs/noentry/onlyfile.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/noentry/md5sum.txt')
+                ])
+                input[1] = false
+                """
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert workflow.out.report != null
+        }
+    }
+
+    test("the same warning fails the workflow when abort_on_warn is set") {
+
+        when {
+            params { }
+            workflow {
+                """
+                input[0] = Channel.of([
+                    'only',
+                    file('\${projectDir}/../../../../tests/data/refs/noentry/onlyfile.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/noentry/md5sum.txt')
+                ])
+                input[1] = true
+                """
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.errorReport.contains('Reference validation failed')
+        }
+    }
+}
