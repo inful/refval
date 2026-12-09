@@ -159,6 +159,21 @@ standalone **and** includable" goal: it vendors the component the way
 with no `lib/` to copy — and runs it from a pipeline that includes it. A
 consumer that has to copy a library by hand is a consumer that forgets to.
 
+### CI
+
+`.github/workflows/ci.yml` runs on every push and pull request: a manifest
+lint, a structural check of the nf-core layout, the library's unit tests,
+and the test suites above on a matrix of Nextflow versions.
+
+The matrix is **22.10.8** (the DSL2 minimum the manifest claims), **25.10.4**
+and **26.04.4**, each with the Java it supports — Nextflow 22.10 needs Java
+17, the newer ones Java 21.
+
+The matrix earns its keep: it found two bugs that no local test did. Nextflow
+22.10 only supports Java up to 18, and it resolves a `publishDir` path
+*before* it looks at the `enabled` flag — so a null path fails the task even
+when publishing is switched off.
+
 ## Layout
 
 ```

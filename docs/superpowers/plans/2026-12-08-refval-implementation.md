@@ -39,6 +39,27 @@ Two Nextflow behaviours worth remembering, both measured here:
 `publishDir` of null is an error, and a pipe cannot carry a second
 argument (`ch | PROC(value)` fails; `PROC(ch, value)` works).
 
+## CI
+
+Added after the implementation, in a separate commit: `.github/workflows/ci.yml`
+runs a manifest lint, a structural check of the nf-core layout, the library's
+unit tests, and the test suites on a matrix of Nextflow versions (22.10.8,
+25.10.4, 26.04.4 — each with the Java it supports).
+
+The matrix found two bugs the local tests could not:
+
+- **Nextflow 22.10 only supports Java up to 18.** The job failed with
+  "Cannot find Java or it's a wrong version". Each matrix entry now carries
+  the Java it needs.
+- **Nextflow 22.10 resolves a `publishDir` path before the `enabled` flag.**
+  A null path fails the task with "Cannot invoke method toAbsolutePath() on
+  null object" even when publishing is switched off. The path must never be
+  null; the `enabled` flag does the switching.
+
+Both were invisible locally: the same checks passed on macOS in a dozen
+configurations and failed only on the Linux CI runner. The matrix was the
+reproduction.
+
 ## Global Constraints
 
 - **Nextflow >= 22.10** (DSL2). Same floor as the sibling repo `nextflow-reshape`.
