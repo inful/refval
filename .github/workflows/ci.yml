@@ -259,6 +259,6 @@ jobs:
       - name: Diagnostic (temporary)
         if: failure()
         run: |
-          bash /tmp/diag.sh
+          bash diag.sh
           echo "--- the consumer's params ---"
           ls -la "$TMPDIR" 2>&1 | head -5
