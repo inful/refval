@@ -1,0 +1,47 @@
+// nf-test for the REPORT module.
+//
+// Run with:
+//
+//   nf-test test subworkflows/nf-core/validate_references/tests/ref_report.nf.test
+//
+// nf-test 0.9.x runs one suite per file, so each module has its own.
+
+// The report collects the rows and sorts them, so the report is diffable
+// between runs. Without the sort the order is whatever order the parallel
+// tasks finished in - three runs of the same input gave three orders.
+nextflow_process {
+
+    name "Test REPORT"
+    script "../../../../modules/nf-core/ref_report/main.nf"
+    process "REPORT"
+
+    tag "modules"
+    tag "modules/nfcore"
+    tag "modules/ref_report"
+
+    test("the rows come out sorted by reference id") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = [
+                    file('\${projectDir}/../../../../tests/data/rows/zeta.row.tsv'),
+                    file('\${projectDir}/../../../../tests/data/rows/alpha.row.tsv'),
+                    file('\${projectDir}/../../../../tests/data/rows/mid.row.tsv')
+                ]
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def lines = new File(process.out.report[0]).readLines()
+            assert lines[0] == 'reference\tfile\tstatus\texpected_md5\tactual_md5\tdetail'
+            assert lines.size() == 4
+            assert lines[1].startsWith('alpha\t')
+            assert lines[2].startsWith('mid\t')
+            assert lines[3].startsWith('zeta\t')
+        }
+    }
+}

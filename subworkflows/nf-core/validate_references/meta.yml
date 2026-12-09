@@ -1,0 +1,70 @@
+name: "validate_references"
+description: |
+  Verify the reference files a pipeline is about to use, report on them, and
+  gate the run.
+
+  Each reference is checked for existence, for a format that matches its
+  extension, and for an MD5 that matches the entry for it in the md5sum.txt
+  that sits beside it. The report lists every reference with its expected
+  and actual MD5, so a run can be audited after the fact.
+
+  The three stages are separate processes on purpose. The report is written
+  whether or not the validation passed, because a failed process publishes
+  nothing: one process that wrote the report and then failed would lose the
+  report exactly when it is needed. The gate is the only process that
+  fails.
+
+  A FAIL always aborts the run. A WARN - a reference with no entry in its
+  md5sum.txt - aborts only when abort_on_warn is set, because a directory
+  may legitimately hold files nobody recorded.
+
+  The gate's output is emitted so downstream work CAN be gated by taking it
+  as an input. A gate only blocks what depends on it.
+keywords:
+  - reference
+  - validation
+  - checksum
+  - md5
+  - quality control
+components:
+  - ref_validate
+  - ref_report
+  - ref_gate
+input:
+  - - ch_references:
+        type: channel
+        description: |
+          The references to check: a channel of
+          tuple(val(id), path(reference), path(md5sum.txt)). The caller
+          supplies the md5sum.txt alongside each reference, so the module
+          does no path arithmetic and the caller decides how references are
+          discovered.
+  - abort_on_warn:
+      type: boolean
+      description: |
+        When true, a reference with no entry in its md5sum.txt aborts the
+        run as well as one that failed. False by default.
+output:
+  - report:
+      type: file
+      description: |
+        The report: a header line and one row per reference, tab
+        separated and sorted by reference id. Written whether or not the
+        validation passed.
+      pattern: "reference_report.tsv"
+  - gate:
+      type: file
+      description: |
+        A stamp file, written when the gate passes. Downstream work should
+        take it as an input: a gate only blocks what depends on it.
+      pattern: "gate.ok"
+  - versions:
+      type: file
+      description: |
+        File containing the tool versions.
+        Structure: [ path(versions.yml) ]
+      pattern: "versions.yml"
+authors:
+  - "@inful"
+maintainers:
+  - "@inful"

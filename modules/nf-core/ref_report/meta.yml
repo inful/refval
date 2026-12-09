@@ -1,0 +1,34 @@
+name: "ref_report"
+description: |
+  Collect the per-reference rows into one report.
+
+  The rows are sorted by reference id, because the report's purpose is to
+  be diffed between runs: without the sort the row order is whatever order
+  the parallel validation tasks happened to finish in.
+
+  The report is written whether or not the validation passed - a failed
+  process publishes nothing, so the report and the gate that can fail the
+  run are separate processes.
+keywords:
+  - reference
+  - validation
+  - report
+  - quality control
+input:
+  - rows:
+      type: file
+      description: |
+        The per-reference rows, one file per reference. Each is a single
+        tab-separated line: id, file, status, expected_md5, actual_md5 and
+        a detail string.
+output:
+  - report:
+      type: file
+      description: |
+        The report: a header line and one row per reference, tab
+        separated and sorted by reference id.
+      pattern: "reference_report.tsv"
+authors:
+  - "@inful"
+maintainers:
+  - "@inful"

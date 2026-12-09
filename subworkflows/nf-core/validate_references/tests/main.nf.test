@@ -1,0 +1,156 @@
+// nf-test for the REFVAL module.
+//
+// Run with:
+//
+//   nf-test test subworkflows/nf-core/validate_references/tests/main.nf.test
+//
+// The fixtures live at tests/data/refs/ - one directory per case, each
+// holding the reference and its sibling md5sum.txt.
+//
+// The load-bearing assertion in this suite is not the status but that the
+// PROCESS SUCCEEDS in every case. A failed REFVAL produces no row, so a
+// chain that collects the rows would lose the failure and there would be
+// no report at all - the silent pass the whole design exists to prevent.
+
+nextflow_process {
+
+    name "Test REFVAL"
+    script "../../../../modules/nf-core/ref_validate/main.nf"
+    process "REFVAL"
+
+    tag "modules"
+    tag "modules/nfcore"
+    tag "modules/ref_validate"
+
+    test("a reference with a matching md5sum entry passes") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = [
+                    'bedA',
+                    file('\${projectDir}/../../../../tests/data/refs/good/bedfile.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/good/md5sum.txt')
+                ]
+                input[1] = file('\${projectDir}/../../../../modules/nf-core/ref_validate/RefValidator.groovy')
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            assert process.out.rows.size() == 1
+            def row = new File(process.out.rows[0][1]).readLines()[0].split('\t')
+            assert row[0] == 'bedA'
+            assert row[2] == 'PASS'
+            assert row[3] == 'c92cbc9d2ade51955efde0051436b9ce'
+            assert row[4] == 'c92cbc9d2ade51955efde0051436b9ce'
+        }
+    }
+
+    test("a reference whose content changed fails - and the process still succeeds") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = [
+                    'bedA',
+                    file('\${projectDir}/../../../../tests/data/refs/mismatch/bedfile.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/mismatch/md5sum.txt')
+                ]
+                input[1] = file('\${projectDir}/../../../../modules/nf-core/ref_validate/RefValidator.groovy')
+                """
+            }
+        }
+
+        then {
+            // The process succeeds: the verdict is in the row, not in the
+            // exit status.
+            assert process.success
+            def row = new File(process.out.rows[0][1]).readLines()[0].split('\t')
+            assert row[2] == 'FAIL'
+            assert row[5].contains('md5 mismatch')
+            // Both hashes are reported, so a reader can see what was
+            // expected and what was found.
+            assert row[3] == 'c92cbc9d2ade51955efde0051436b9ce'
+            assert row[4] != row[3]
+            assert row[3].length() == 32
+            assert row[4].length() == 32
+        }
+    }
+
+    test("a reference with no entry in its md5sum.txt warns") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = [
+                    'only',
+                    file('\${projectDir}/../../../../tests/data/refs/noentry/onlyfile.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/noentry/md5sum.txt')
+                ]
+                input[1] = file('\${projectDir}/../../../../modules/nf-core/ref_validate/RefValidator.groovy')
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def row = new File(process.out.rows[0][1]).readLines()[0].split('\t')
+            assert row[2] == 'WARN'
+            assert row[5].contains('no entry')
+        }
+    }
+
+    test("a reference that does not exist fails - and the process still succeeds") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = [
+                    'gone',
+                    file('\${projectDir}/../../../../tests/data/refs/missing/gone.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/missing/md5sum.txt')
+                ]
+                input[1] = file('\${projectDir}/../../../../modules/nf-core/ref_validate/RefValidator.groovy')
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def row = new File(process.out.rows[0][1]).readLines()[0].split('\t')
+            assert row[2] == 'FAIL'
+            assert row[5].contains('does not exist')
+            assert row[4] == '-'
+        }
+    }
+
+    test("a reference whose own md5sum.txt line is malformed fails, naming the line") {
+
+        when {
+            params { }
+            process {
+                """
+                input[0] = [
+                    'bedA',
+                    file('\${projectDir}/../../../../tests/data/refs/malformed/bedfile.bed'),
+                    file('\${projectDir}/../../../../tests/data/refs/malformed/md5sum.txt')
+                ]
+                input[1] = file('\${projectDir}/../../../../modules/nf-core/ref_validate/RefValidator.groovy')
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def row = new File(process.out.rows[0][1]).readLines()[0].split('\t')
+            assert row[2] == 'FAIL'
+            assert row[5].contains('GARBAGE')
+        }
+    }
+}

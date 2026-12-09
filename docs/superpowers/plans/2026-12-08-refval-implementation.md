@@ -10,6 +10,56 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-08-refval-design.md` — the plan argues from the spec, so the spec travels with it; executors read both.
 
+## Status: implemented (2026-12-08)
+
+All six tasks are done, in the order below, each with its own commit.
+PR: <https://github.com/inful/refval/pull/1> (branch `feat/validate-references`).
+
+What the build changed against the plan:
+
+- **Task 2 added a `versions.yml` output** to `REFVAL`, so the sub-workflow
+  can emit `versions` as the spec's contract requires.
+- **The nf-test suites were split into four files** (`main.nf.test`,
+  `ref_report.nf.test`, `ref_gate.nf.test`, `validate_references.nf.test`).
+  nf-test 0.9.x runs one suite per file, so a file with several
+  `nextflow_process` blocks runs only the first.
+- **A `mise.toml` was added**, pinning `java` and `groovy`. The tasks shell
+  out to `groovy`, and the *consumer's* environment has to provide it too.
+- **A `test/check_consumer.sh` was added** (a seventh task, not in the
+  original plan). It vendors `subworkflows/` and `modules/` the way
+  `nf-core subworkflows install` does — no `lib/` to copy — and runs the
+  component from a consuming pipeline. It found two bugs every other suite
+  missed: a `publishDir` of null fails the run when the consumer defines
+  no `params.outdir`, and the consumer needs `groovy` on PATH. It is now
+  part of `bin/test.sh`.
+- **The report's `publishDir` became conditional** on `params.outdir`,
+  for the reason above.
+
+Two Nextflow behaviours worth remembering, both measured here:
+`publishDir` of null is an error, and a pipe cannot carry a second
+argument (`ch | PROC(value)` fails; `PROC(ch, value)` works).
+
+## CI
+
+Added after the implementation, in a separate commit: `.github/workflows/ci.yml`
+runs a manifest lint, a structural check of the nf-core layout, the library's
+unit tests, and the test suites on a matrix of Nextflow versions (22.10.8,
+25.10.4, 26.04.4 — each with the Java it supports).
+
+The matrix found two bugs the local tests could not:
+
+- **Nextflow 22.10 only supports Java up to 18.** The job failed with
+  "Cannot find Java or it's a wrong version". Each matrix entry now carries
+  the Java it needs.
+- **Nextflow 22.10 resolves a `publishDir` path before the `enabled` flag.**
+  A null path fails the task with "Cannot invoke method toAbsolutePath() on
+  null object" even when publishing is switched off. The path must never be
+  null; the `enabled` flag does the switching.
+
+Both were invisible locally: the same checks passed on macOS in a dozen
+configurations and failed only on the Linux CI runner. The matrix was the
+reproduction.
+
 ## Global Constraints
 
 - **Nextflow >= 22.10** (DSL2). Same floor as the sibling repo `nextflow-reshape`.

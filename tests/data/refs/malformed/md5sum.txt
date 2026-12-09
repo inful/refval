@@ -1,0 +1,2 @@
+GARBAGE *./bedfile.bed
+c92cbc9d2ade51955efde0051436b9ce *./other.bed

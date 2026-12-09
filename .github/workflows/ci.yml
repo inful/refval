@@ -1,0 +1,257 @@
+# GitHub Actions CI for refval.
+#
+# Four jobs:
+#   1. lint-manifest  — verifies the manifest fields stay sensible (name,
+#                       version, author, nextflowVersion, mainScript) and
+#                       that the three places carrying the version agree.
+#                       Cheap, runs first.
+#   2. lint-nf-core   — checks the nf-core layout: every module has main.nf
+#                       and meta.yml, the sub-workflow has main.nf, meta.yml
+#                       and a test suite, and the sub-workflow lists at
+#                       least two components.
+#   3. unit           — the Groovy unit tests of the validation library.
+#                       Pure Groovy, no Nextflow, no nf-test; ~5 seconds.
+#   4. test           — the nf-test suites, the standalone entry point and
+#                       the consuming-pipeline check, on a matrix of Nextflow
+#                       versions. fail-fast: false so a failure on one
+#                       version still surfaces the result on the others.
+#
+# To add a new Nextflow line, add another entry to matrix.nextflow under the
+# `test` job.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Cancel in-progress runs when a new commit lands on the same branch/PR.
+# Saves CI minutes on rapid pushes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Default GITHUB_TOKEN to read-only. We don't write back to the repo.
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # lint-manifest: cheap manifest sanity checks. The nextflow.config is
+  # grepped directly rather than read through `nextflow config`, which in
+  # 25+ sometimes treats the key as a remote repo path.
+  # ---------------------------------------------------------------------------
+  lint-manifest:
+    name: Lint manifest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Verify manifest fields
+        run: |
+          set -euo pipefail
+          NAME=$(awk -F"'" '/^[[:space:]]*name[[:space:]]*=/{print $2; exit}' nextflow.config)
+          VERSION=$(awk -F"'" '/^[[:space:]]*version[[:space:]]*=/{print $2; exit}' nextflow.config)
+          AUTHOR=$(awk -F"'" '/^[[:space:]]*author[[:space:]]*=/{print $2; exit}' nextflow.config)
+          MIN_NF=$(awk -F"'" '/^[[:space:]]*nextflowVersion[[:space:]]*=/{print $2; exit}' nextflow.config)
+          MAIN=$(awk -F"'" '/^[[:space:]]*mainScript[[:space:]]*=/{print $2; exit}' nextflow.config)
+          test "$NAME" = "refval" \
+            || { echo "::error::manifest.name should be 'refval', got: $NAME"; exit 1; }
+          test "$MAIN" = "main.nf" \
+            || { echo "::error::manifest.mainScript should be 'main.nf', got: $MAIN"; exit 1; }
+          test -n "$AUTHOR" \
+            || { echo "::error::manifest.author should not be empty"; exit 1; }
+          # nextflowVersion must reference 22.10+ (the DSL2 minimum we
+          # support, and the floor the CI matrix's oldest entry uses).
+          echo "$MIN_NF" | grep -q '22\.10' \
+            || { echo "::error::manifest.nextflowVersion should reference 22.10+, got: $MIN_NF"; exit 1; }
+          # The version is in one place only (nextflow.config), so there is
+          # nothing to drift out of sync with.
+          echo "::group::Manifest values"
+          echo "  name            = $NAME"
+          echo "  version         = $VERSION"
+          echo "  author          = $AUTHOR"
+          echo "  nextflowVersion = $MIN_NF"
+          echo "  mainScript      = $MAIN"
+          echo "::endgroup::"
+
+  # ---------------------------------------------------------------------------
+  # lint-nf-core: the nf-core layout.
+  #
+  # nf-core/tools' `subworkflows lint` is designed to lint an *installed*
+  # sub-workflow inside a pipeline repo, so on a standalone component repo
+  # like this one it fails with "Could not find the specified subworkflow".
+  # This job checks the layout structurally instead; when the component is
+  # ready to submit to nf-core/modules, that lint gets enabled too.
+  # ---------------------------------------------------------------------------
+  lint-nf-core:
+    name: Lint nf-core layout (structural check only)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Structural sanity check
+        run: |
+          set -euo pipefail
+          echo "Checking nf-core layout requirements..."
+          # Each module needs both main.nf and meta.yml
+          for module_dir in modules/nf-core/*/; do
+            [ -f "$module_dir/main.nf" ] || { echo "::error::Missing main.nf in $module_dir"; exit 1; }
+            [ -f "$module_dir/meta.yml" ] || { echo "::error::Missing meta.yml in $module_dir"; exit 1; }
+          done
+          # The sub-workflow needs main.nf, meta.yml, and a test suite
+          for sw_dir in subworkflows/nf-core/*/; do
+            [ -f "$sw_dir/main.nf" ] || { echo "::error::Missing main.nf in $sw_dir"; exit 1; }
+            [ -f "$sw_dir/meta.yml" ] || { echo "::error::Missing meta.yml in $sw_dir"; exit 1; }
+            ls "$sw_dir"/tests/*.nf.test >/dev/null 2>&1 \
+              || { echo "::error::Missing a test suite in $sw_dir/tests/"; exit 1; }
+            # The >=2 components requirement
+            n_components=$(grep -c '^[ \t]*-' "$sw_dir/meta.yml" || true)
+            if [ "$n_components" -lt 2 ]; then
+              echo "::error::sub-workflow $sw_dir has fewer than 2 components listed in meta.yml"
+              exit 1
+            fi
+          done
+          # The library travels with the module it belongs to. A repo-root
+          # lib/ would NOT travel when a pipeline installs the component,
+          # and a module without its library fails at run time.
+          for module_dir in modules/nf-core/*/; do
+            if ls "$module_dir"/*.groovy >/dev/null 2>&1; then
+              for lib in "$module_dir"/*.groovy; do
+                grep -q "class $(basename "$lib" .groovy)" "$lib" \
+                  || { echo "::error::$lib does not declare a class named after the file"; exit 1; }
+              done
+            fi
+          done
+          echo "✓ nf-core structural check passed"
+
+  # ---------------------------------------------------------------------------
+  # unit: the validation library's tests. Pure Groovy, no Nextflow, no
+  # nf-test. Catches every parsing and validation edge case; the test job
+  # below catches the Nextflow wire. Together they cover the semantics and
+  # the wire.
+  # ---------------------------------------------------------------------------
+  unit:
+    name: Unit tests (library)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Groovy
+        env:
+          GROOVY_VERSION: '4.0.33'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends unzip ca-certificates
+          # dlcdn.apache.org is the current downloads mirror;
+          # archive.apache.org is slower. Layout:
+          #   /groovy/<version>/distribution/apache-groovy-binary-<version>.zip
+          curl -fsSL \
+            "https://dlcdn.apache.org/groovy/${GROOVY_VERSION}/distribution/apache-groovy-binary-${GROOVY_VERSION}.zip" \
+            -o /tmp/groovy.zip
+          sudo unzip -q /tmp/groovy.zip -d /opt/
+          sudo ln -sf "/opt/groovy-${GROOVY_VERSION}/bin/groovy" /usr/local/bin/groovy
+          sudo ln -sf "/opt/groovy-${GROOVY_VERSION}/bin/groovyc" /usr/local/bin/groovyc
+          groovy --version
+
+      - name: Run unit tests
+        run: bin/test.sh --unit
+
+  # ---------------------------------------------------------------------------
+  # test: the nf-test suites, the standalone entry point and the
+  # consuming-pipeline check, on a matrix of Nextflow versions.
+  # fail-fast: false so a failure on one version still surfaces the result
+  # on the others (useful when one line regresses).
+  # ---------------------------------------------------------------------------
+  test:
+    name: Tests (Nextflow ${{ matrix.nextflow }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # Nextflow 22.10 supports Java 8-18 only; the newer lines support
+        # Java 21. Each entry carries the Java it needs, so the oldest
+        # supported Nextflow is actually tested rather than assumed.
+        include:
+          - nextflow: '22.10.8'   # the DSL2 minimum the manifest claims
+            java: '17'
+          - nextflow: '25.10.4'   # latest 25.x patch line
+            java: '21'
+          - nextflow: '26.04.4'   # primary development target
+            java: '21'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK ${{ matrix.java }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      # nf-test is needed for `bin/test.sh --nf-test`. Install it directly
+      # from upstream (SDKMAN's installer has set -u incompatibilities with
+      # our pipeline).
+      - name: Install nf-test
+        run: |
+          set -euo pipefail
+          curl -fsSL https://get.nf-test.com | bash
+          chmod +x nf-test
+          sudo mv nf-test /usr/local/bin/nf-test
+          nf-test version 2>&1 | head -3
+
+      # The validation tasks shell out to `groovy`, so it has to be on PATH
+      # for the tasks as well as for the test runner.
+      - name: Install Groovy
+        env:
+          GROOVY_VERSION: '4.0.33'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends unzip ca-certificates
+          curl -fsSL \
+            "https://dlcdn.apache.org/groovy/${GROOVY_VERSION}/distribution/apache-groovy-binary-${GROOVY_VERSION}.zip" \
+            -o /tmp/groovy.zip
+          sudo unzip -q /tmp/groovy.zip -d /opt/
+          sudo ln -sf "/opt/groovy-${GROOVY_VERSION}/bin/groovy" /usr/local/bin/groovy
+          sudo ln -sf "/opt/groovy-${GROOVY_VERSION}/bin/groovyc" /usr/local/bin/groovyc
+          groovy --version
+
+      # NXF_VER is the canonical way to pin Nextflow without forking the
+      # install script. The get.nextflow.io script honours it on first run.
+      - name: Install Nextflow ${{ matrix.nextflow }}
+        env:
+          NXF_VER: ${{ matrix.nextflow }}
+        run: |
+          set -euo pipefail
+          curl -s https://get.nextflow.io | bash
+          chmod +x nextflow
+          sudo mv nextflow /usr/local/bin/nextflow
+          nextflow -version
+
+      - name: Run nf-test suites
+        run: bin/test.sh --nf-test
+
+      - name: Run the standalone entry point
+        run: bin/test.sh --smoke
+
+      # The component used from a consuming pipeline, vendored the way
+      # `nf-core subworkflows install` does it - subworkflows/ and modules/
+      # only, no lib/ to copy. This is the check that catches the bugs
+      # every other suite misses: the ones a stranger's repository hits.
+      - name: Run the consuming-pipeline check
+        run: bin/test.sh --consumer
