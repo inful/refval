@@ -255,10 +255,3 @@ jobs:
       # every other suite misses: the ones a stranger's repository hits.
       - name: Run the consuming-pipeline check
         run: bin/test.sh --consumer
-
-      - name: Diagnostic (temporary)
-        if: failure()
-        run: |
-          bash diag.sh
-          echo "--- the consumer's params ---"
-          ls -la "$TMPDIR" 2>&1 | head -5

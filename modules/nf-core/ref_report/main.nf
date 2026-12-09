@@ -16,16 +16,20 @@ process REPORT {
     // asked for, and for a consuming pipeline is the consumer's own
     // results directory - which is what a consumer wants.
     //
-    // A consuming pipeline may not define params.outdir at all, and a
-    // publishDir of null is an error ("Target path for directive
-    // publishDir cannot be null"), so it is only set when there is one.
+    // A consuming pipeline may not define params.outdir at all, and then
+    // the report is not published - it is still emitted on the channel.
+    //
+    // The path is NEVER null. Nextflow 22.10 resolves a null publishDir
+    // path before it looks at the enabled flag, and fails the task with
+    // "Cannot invoke method toAbsolutePath() on null object" - so a null
+    // path is an error even when publishing is disabled. The fallback
+    // below is never written to, because enabled is false whenever it is
+    // in play; it only has to be a path that resolves.
     //
     // params.outdir is read through params.containsKey(): on Nextflow
     // 22.10 a missing parameter is a null that cannot be coerced, and
-    // the warning it logs on every task is noise. The report is still
-    // emitted on the channel either way - it is only published when
-    // there is a directory to publish it to.
-    publishDir { params.containsKey('outdir') && params.outdir ? "${params.outdir}/pipeline_info" : null },
+    // the warning it logs on every task is noise.
+    publishDir { params.containsKey('outdir') && params.outdir ? "${params.outdir}/pipeline_info" : "${launchDir}/.refval-unpublished" },
         mode: 'copy',
         enabled: params.containsKey('outdir') && params.outdir as boolean
 
